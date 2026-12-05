@@ -1,12 +1,27 @@
-name: Build Snow Leopard ISO
+name: ASUS K42J Snow Leopard ISO Build
 
 on:
   workflow_dispatch:
     inputs:
       installer_filename:
-        description: 'Filename and extension of your legally obtained full DVD image'
+        description: 'Exact installer image filename stored at MACOS_INSTALLER_URL'
         required: true
         default: 'SnowLeopard.dmg'
+        type: string
+      target_device:
+        description: 'Target laptop'
+        required: true
+        default: 'ASUS K42J'
+        type: string
+      macos_target:
+        description: 'Target macOS version'
+        required: true
+        default: '10.6.8 Snow Leopard'
+        type: string
+      graphics_profile:
+        description: 'Hardware profile (metadata only; no driver injection)'
+        required: true
+        default: 'ATI Mobility Radeon HD 5470'
         type: string
 
 permissions:
@@ -14,8 +29,9 @@ permissions:
 
 jobs:
   build:
-    # hdiutil is required; use a macOS GitHub-hosted runner.
-    runs-on: macos-14
+    # hdiutil is an Apple macOS utility. The build runs in GitHub's cloud,
+    # even when the workflow is launched from a Windows PC.
+    runs-on: macos-15-intel
     timeout-minutes: 90
     steps:
       - name: Check out project
@@ -26,11 +42,11 @@ jobs:
           INSTALLER_URL: ${{ secrets.MACOS_INSTALLER_URL }}
         run: |
           if [[ -z "$INSTALLER_URL" ]]; then
-            echo "::error::Add the repository secret MACOS_INSTALLER_URL first."
+            echo "::error::Add repository secret MACOS_INSTALLER_URL."
             exit 1
           fi
 
-      - name: Download installer image
+      - name: Download legally obtained installer image
         env:
           INSTALLER_URL: ${{ secrets.MACOS_INSTALLER_URL }}
           INSTALLER_FILENAME: ${{ inputs.installer_filename }}
@@ -39,16 +55,13 @@ jobs:
           mkdir -p "$RUNNER_TEMP/input"
           case "$INSTALLER_FILENAME" in
             *.dmg|*.DMG|*.cdr|*.CDR|*.iso|*.ISO) ;;
-            *) echo "::error::Filename must end in .dmg, .cdr, or .iso"; exit 1 ;;
+            *) echo "::error::Use a .dmg, .cdr, or .iso image"; exit 1 ;;
           esac
-          # Keep the URL in a secret; never echo it into the build log.
-          curl --fail --location --silent --show-error \
-            --retry 3 --retry-delay 5 \
-            "$INSTALLER_URL" \
-            --output "$RUNNER_TEMP/input/$INSTALLER_FILENAME"
+          curl --fail --location --silent --show-error --retry 3 \
+            "$INSTALLER_URL" --output "$RUNNER_TEMP/input/$INSTALLER_FILENAME"
           test -s "$RUNNER_TEMP/input/$INSTALLER_FILENAME"
 
-      - name: Build and validate ISO
+      - name: Build and validate optical-disc ISO
         env:
           SOURCE_FILE: ${{ runner.temp }}/input/${{ inputs.installer_filename }}
           EXPECTED_SHA256: ${{ secrets.INSTALLER_SHA256 }}
@@ -56,10 +69,33 @@ jobs:
           chmod +x scripts/build_iso.sh
           ./scripts/build_iso.sh "$SOURCE_FILE" "$GITHUB_WORKSPACE/dist"
 
-      - name: Upload ISO artifact
+      - name: Write device build report
+        env:
+          TARGET_DEVICE: ${{ inputs.target_device }}
+          MACOS_TARGET: ${{ inputs.macos_target }}
+          GRAPHICS_PROFILE: ${{ inputs.graphics_profile }}
+        run: |
+          mkdir -p dist
+          {
+            echo "Target device: $TARGET_DEVICE"
+            echo "Target macOS: $MACOS_TARGET"
+            echo "Graphics profile: $GRAPHICS_PROFILE"
+            echo "Build runner: GitHub-hosted macOS 15 Intel"
+            echo "Build type: installer image validation/conversion only"
+            echo "No PC bootloader, kernel patch, kext, or GPU injection is performed."
+            echo "This ISO is not certified as PC-bootable or K42J-compatible."
+            echo
+            echo "SHA-256:"
+            shasum -a 256 dist/*.iso
+          } > dist/BUILD-REPORT.txt
+          cat dist/BUILD-REPORT.txt
+
+      - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ASUS-K42J-Snow-Leopard-10.6-ISO
-          path: dist/*.iso
+          name: ASUS-K42J-Snow-Leopard-ISO
+          path: |
+            dist/*.iso
+            dist/BUILD-REPORT.txt
           if-no-files-found: error
           retention-days: 7

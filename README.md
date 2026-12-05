@@ -76,3 +76,41 @@ The scripts in this repository are provided as a small automation example.
 You are responsible for ensuring that the installer image and any added
 third-party components are used in accordance with their licenses and
 applicable terms.
+
+
+## ASUS K42J / ATI Mobility Radeon HD 5470 profile
+
+The project includes a *profile only* for ATI Mobility Radeon HD 5470:
+- Candidate PCI ID: `1002:68E0` (verify on the actual laptop).
+- Historical community reports describe some HD 5470 systems working with
+  Snow Leopard 10.6.8-era ATI drivers, but connector layout and subsystem IDs
+  differ. A reported framebuffer name is not a universal setting.
+- This workflow intentionally does not patch `ATI5000Controller.kext`,
+  inject device IDs, or force a framebuffer. First build and boot-test the
+  clean installer; then collect the exact PCI subsystem ID and video BIOS /
+  connector information before considering a separate reversible driver test.
+
+The workflow also emits `BUILD-REPORT.txt` with the target profile and ISO hash.
+
+
+## Launch from Windows
+
+The Windows PC is the control device; the actual ISO conversion runs on a
+GitHub-hosted macOS Intel runner because the script uses Apple's `hdiutil`.
+This is not a local Windows compile.
+
+1. Install GitHub CLI on Windows and sign in using `gh auth login`.
+2. In the GitHub repository, add the Actions secret `MACOS_INSTALLER_URL`
+   pointing to your own lawful, complete installer image. Optionally add
+   `INSTALLER_SHA256`.
+3. Keep this workflow on the repository's default branch.
+4. Open PowerShell in the project folder and run:
+   `.\windows-build.ps1`
+5. Enter the repository as `owner/name`. The script dispatches the workflow.
+6. Open the repository's Actions tab, open the completed run, and download
+   the `ASUS-K42J-Snow-Leopard-ISO` artifact.
+
+The build report labels the target as ASUS K42J / ATI Mobility Radeon HD 5470.
+That label is metadata only. The workflow converts and verifies the supplied
+installer image; it does not create a PC bootloader or inject AMD graphics
+drivers, and it does not claim a bootable Hackintosh installer.
